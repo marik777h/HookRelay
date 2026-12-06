@@ -11,10 +11,56 @@ This is a new implementation started on December 6, 2026. It is not a restoratio
 3. Inspect captured events using the CLI or authenticated read API.
 4. Replay an event deliberately from the CLI; the receiver never forwards events automatically.
 
-The protocol signs `timestamp + "." + raw_body` using HMAC-SHA256. Duplicate IDs with identical bytes are acknowledged without storing another event; conflicting content is rejected. Payload and storage limits prevent unbounded growth.
+The protocol signs `timestamp + "." + event_id + "." + raw_body` using HMAC-SHA256. Duplicate IDs with identical bytes are acknowledged without storing another event; conflicting content is rejected. The default limits are 1 MiB per event and 10,000 retained events.
 
 ## Scope
 
 Python 3.11+ and SQLite, with no third-party runtime dependencies. The built-in HTTP server is intended for local development behind loopback, not direct Internet exposure. Signatures use HookRelay's own protocol, not a provider-specific GitHub or Stripe signature scheme.
 
-Implementation, installation instructions, and automated verification are introduced through a feature pull request. Authorship and commit timestamps reflect actual work; no historical activity is reconstructed.
+## Run
+
+```sh
+python -m pip install .
+export HOOKRELAY_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+export HOOKRELAY_READ_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+hookrelay serve
+```
+
+In PowerShell, use `$env:HOOKRELAY_SECRET = python -c "import secrets; print(secrets.token_hex(32))"` and the same form for `HOOKRELAY_READ_TOKEN`. Keep the signing secret in the sender's environment too. Secrets are never accepted as CLI arguments or persisted in the event database. Restrict database file access: captured payloads may contain sensitive application data.
+
+Send a sample in another terminal with the same signing secret set:
+
+```sh
+python examples/send.py http://127.0.0.1:8086/webhooks
+hookrelay list
+hookrelay show demo-1
+```
+
+The read API is `GET /events?limit=50&before=<unix_time>` and `GET /events/<id>`, authenticated with `Authorization: Bearer <HOOKRELAY_READ_TOKEN>`. `GET /health` reveals only readiness. Timestamp pagination excludes rows at the boundary; for exhaustive data extraction use the local SQLite database. This first version has no browser UI or hosted service.
+
+## Replay and retention
+
+```sh
+export HOOKRELAY_REPLAY_SECRET="$HOOKRELAY_SECRET"
+hookrelay replay demo-1 http://127.0.0.1:8086/webhooks
+hookrelay prune --older-than-hours 168
+hookrelay prune --older-than-hours 168 --apply
+```
+
+Replay sends the original body and ID with a fresh timestamp and target signing secret. It records HTTP status or connection failure, does not follow redirects, and never forwards the read token. Only choose targets you control: replay can cause real side effects. Destination query strings are omitted from delivery history. Retention defaults to a dry run and deletes delivery history with each event. Pruning ends that event's deduplication window. SQLite may retain freed pages; pruning is not secure erasure or an automatic disk-space reclaim.
+
+## Verify
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Integration tests start real loopback servers and cover signature/body/ID binding, timestamp rejection, duplicate/conflicting deliveries, concurrent writes, storage caps, authenticated reads, replay, redirect refusal, and retention. CI runs on Linux and Windows with Python 3.11 and 3.13.
+
+## Next steps
+
+- Stable cursor pagination and an explicit export command.
+- Provider-specific verification adapters with published fixtures.
+- Optional encrypted storage and an operator UI after a credential/session design.
+
+Authorship and commit timestamps reflect actual work; no historical activity is reconstructed. The HTTP server is deliberately loopback-only. A production deployment requires a separate server, TLS, rate limiting, and operational review.
