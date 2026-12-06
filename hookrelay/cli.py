@@ -1,0 +1,63 @@
+import argparse
+import json
+import math
+import os
+import time
+
+from .replay import replay
+from .server import make_server
+from .store import Store, event_json
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Capture, inspect, and explicitly replay signed webhooks")
+    parser.add_argument("--db", default="hookrelay.db")
+    commands = parser.add_subparsers(dest="command", required=True)
+    serve = commands.add_parser("serve")
+    serve.add_argument("--port", type=int, default=8086)
+    serve.add_argument("--max-events", type=int, default=10000)
+    serve.add_argument("--max-bytes", type=int, default=1048576)
+    listing = commands.add_parser("list")
+    listing.add_argument("--limit", type=int, default=50)
+    show = commands.add_parser("show")
+    show.add_argument("id")
+    retry = commands.add_parser("replay")
+    retry.add_argument("id")
+    retry.add_argument("target")
+    prune = commands.add_parser("prune")
+    prune.add_argument("--older-than-hours", type=float, required=True)
+    prune.add_argument("--apply", action="store_true", help="delete; default is dry run")
+    args = parser.parse_args(argv)
+    try:
+        store = Store(args.db, getattr(args, "max_events", 10000))
+        if args.command == "serve":
+            server = make_server(store, os.environ.get("HOOKRELAY_SECRET", ""),
+                                 os.environ.get("HOOKRELAY_READ_TOKEN", ""), port=args.port,
+                                 max_bytes=args.max_bytes)
+            print(f"Listening on http://127.0.0.1:{server.server_port}", flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                server.server_close()
+        elif args.command == "list":
+            print(json.dumps(store.list(args.limit), indent=2))
+        elif args.command == "show":
+            event = store.get(args.id)
+            if event is None:
+                raise ValueError("event not found")
+            print(json.dumps({**event_json(event), "deliveries": store.deliveries(args.id)}, indent=2))
+        elif args.command == "replay":
+            status = replay(store, args.id, args.target, os.environ.get("HOOKRELAY_REPLAY_SECRET", ""))
+            print(json.dumps({"status": status}))
+            if not 200 <= status < 300:
+                return 1
+        elif args.command == "prune":
+            if not math.isfinite(args.older_than_hours) or args.older_than_hours <= 0:
+                raise ValueError("age must be a positive finite number")
+            count = store.prune(time.time() - args.older_than_hours * 3600, dry_run=not args.apply)
+            print(json.dumps({"events": count, "deleted": args.apply}))
+    except (ValueError, RuntimeError) as error:
+        parser.exit(2, f"error: {error}\n")
+    return 0
