@@ -1,3 +1,4 @@
+import base64
 import json
 import sqlite3
 import time
@@ -80,6 +81,21 @@ class Store:
                 "INSERT INTO deliveries(event_id, attempted_at, target, status, error) VALUES(?,?,?,?,?)",
                 (event_id, time.time(), target, status, error),
             )
+
+    def export(self, batch_size=100):
+        """Yield an exact-byte snapshot without materializing the event history."""
+        if not isinstance(batch_size, int) or not 1 <= batch_size <= 200:
+            raise ValueError("batch_size must be between 1 and 200")
+        with self.connect() as db:
+            db.execute("BEGIN")
+            cursor = db.execute("SELECT id, received_at, body FROM events ORDER BY received_at, id")
+            while True:
+                rows = cursor.fetchmany(batch_size)
+                if not rows:
+                    break
+                for row in rows:
+                    yield {"id": row["id"], "received_at": row["received_at"],
+                           "body_base64": base64.b64encode(row["body"]).decode("ascii")}
 
     def deliveries(self, event_id):
         with self.connect() as db:

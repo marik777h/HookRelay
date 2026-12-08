@@ -19,6 +19,7 @@ def main(argv=None):
     serve.add_argument("--max-bytes", type=int, default=1048576)
     listing = commands.add_parser("list")
     listing.add_argument("--limit", type=int, default=50)
+    commands.add_parser("export", help="stream an exact-byte NDJSON snapshot to stdout")
     show = commands.add_parser("show")
     show.add_argument("id")
     retry = commands.add_parser("replay")
@@ -43,6 +44,9 @@ def main(argv=None):
                 server.server_close()
         elif args.command == "list":
             print(json.dumps(store.list(args.limit), indent=2))
+        elif args.command == "export":
+            for event in store.export():
+                print(json.dumps(event, allow_nan=False))
         elif args.command == "show":
             event = store.get(args.id)
             if event is None:
