@@ -36,7 +36,7 @@ hookrelay list
 hookrelay show demo-1
 ```
 
-The read API is `GET /events?limit=50&before=<unix_time>` and `GET /events/<id>`, authenticated with `Authorization: Bearer <HOOKRELAY_READ_TOKEN>`. `GET /health` reveals only readiness. Timestamp pagination excludes rows at the boundary; for exhaustive data extraction use the local SQLite database. This first version has no browser UI or hosted service.
+The read API is `GET /events?limit=50&before=<unix_time>` and `GET /events/<id>`, authenticated with `Authorization: Bearer <HOOKRELAY_READ_TOKEN>`. `GET /health` reveals only readiness. Timestamp pagination excludes rows at the boundary; for exhaustive data extraction use `hookrelay export`. This first version has no browser UI or hosted service.
 
 ## Replay and retention
 
@@ -59,8 +59,16 @@ Integration tests start real loopback servers and cover signature/body/ID bindin
 
 ## Next steps
 
-- Stable cursor pagination and an explicit export command.
+- Stable cursor pagination for the read API.
 - Provider-specific verification adapters with published fixtures.
 - Optional encrypted storage and an operator UI after a credential/session design.
 
 Authorship and commit timestamps reflect actual work; no historical activity is reconstructed. The HTTP server is deliberately loopback-only. A production deployment requires a separate server, TLS, rate limiting, and operational review.
+
+## Exact-byte export
+
+Run `hookrelay export > events.ndjson` (or `python -m hookrelay --db PATH export`). Stdout contains only newline-delimited JSON: one object per event with `id`, `received_at` and `body_base64`. Decode `body_base64` to recover the original bytes, including whitespace and UTF-8. Treat the output as sensitive data and restrict file access; nothing is redacted.
+
+Export reads one SQLite snapshot, ordered by receive time and ID. It fetches at most 100 records at a time rather than loading the full history into Python memory. Each batch can still hold up to 100 maximum-size payloads. Events with equal timestamps are all included. Inserts or deletions after the first row is read do not change that snapshot. A slow export retains a read transaction and can prevent WAL truncation; finish or close the generator promptly. Output interrupted by a broken pipe or process termination is a partial export, not a backup. This exports events only, not delivery attempts or signing secrets, and does not provide an import command.
+
+The API's timestamp-only pagination limitation remains tracked in issue #2; the export completes only the extraction part of that issue.
