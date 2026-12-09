@@ -57,9 +57,15 @@ python -m unittest discover -s tests -v
 
 Integration tests start real loopback servers and cover signature/body/ID binding, timestamp rejection, duplicate/conflicting deliveries, concurrent writes, storage caps, authenticated reads, replay, redirect refusal, and retention. CI runs on Linux and Windows with Python 3.11 and 3.13.
 
+## Cursor pagination
+
+`GET /events` returns `events` and `next_cursor`. Pass the opaque `next_cursor` as the `cursor` query parameter to continue; null means the end. Limits remain 1 to 200. Cursors order by receive time descending and ID ascending, including timestamp ties. Invalid, empty, repeated or conflicting pagination parameters return HTTP 400. Legacy `before` remains available but cannot be combined with `cursor`.
+
+Cursor pages are live reads, not a frozen snapshot: newer inserts ahead of the boundary are excluded from later pages, older inserts may appear, and deleted events disappear. Deleting the boundary event does not invalidate its cursor. For a consistent snapshot use export. Cursors are versioned navigation data, not authorization tokens; normal read authentication remains required.
+
 ## Next steps
 
-- Stable cursor pagination for the read API.
+- Cursor-based navigation in the CLI.
 - Provider-specific verification adapters with published fixtures.
 - Optional encrypted storage and an operator UI after a credential/session design.
 
@@ -71,4 +77,4 @@ Run `hookrelay export > events.ndjson` (or `python -m hookrelay --db PATH export
 
 Export reads one SQLite snapshot, ordered by receive time and ID. It fetches at most 100 records at a time rather than loading the full history into Python memory. Each batch can still hold up to 100 maximum-size payloads. Events with equal timestamps are all included. Inserts or deletions after the first row is read do not change that snapshot. A slow export retains a read transaction and can prevent WAL truncation; finish or close the generator promptly. Output interrupted by a broken pipe or process termination is a partial export, not a backup. This exports events only, not delivery attempts or signing secrets, and does not provide an import command.
 
-The API's timestamp-only pagination limitation remains tracked in issue #2; the export completes only the extraction part of that issue.
+Cursor pagination and exact-byte export together address the two parts of issue #2. The legacy `before` mode still has its timestamp-boundary limitation.
