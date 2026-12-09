@@ -106,11 +106,18 @@ def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=104
             route = urlsplit(self.path)
             if route.path == "/events":
                 try:
-                    query = parse_qs(route.query)
+                    query = parse_qs(route.query, keep_blank_values=True)
+                    if any(len(values) != 1 for values in query.values()):
+                        raise ValueError()
+                    if "cursor" in query and "before" in query:
+                        raise ValueError()
+                    limit = int(query.get("limit", ["50"])[0])
+                    if "before" not in query:
+                        return self.reply(200, store.page(limit, query.get("cursor", [None])[0]))
                     before = float(query["before"][0]) if "before" in query else None
                     if before is not None and not math.isfinite(before):
                         raise ValueError()
-                    return self.reply(200, {"events": store.list(int(query.get("limit", ["50"])[0]), before)})
+                    return self.reply(200, {"events": store.list(limit, before)})
                 except ValueError:
                     return self.reply(400, {"error": "invalid pagination parameters"})
             if route.path.startswith("/events/"):

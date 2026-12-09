@@ -89,7 +89,9 @@ class WorkbenchTests(unittest.TestCase):
         status, data = self.request(method="GET", path="/events/evt-1", extra=auth)
         self.assertEqual(data["payload"], {"ok": True})
         self.assertEqual(self.request(method="GET", path="/events/missing", extra=auth)[0], 404)
-        for query in ("limit=0", "limit=201", "before=nan", "limit=bad"):
+        self.assertIn("next_cursor", self.request(method="GET", path="/events", extra=auth)[1])
+        for query in ("limit=0", "limit=201", "before=nan", "limit=bad", "cursor=",
+                      "cursor=bad&before=100", "limit=1&limit=2", "cursor=!"):
             self.assertEqual(self.request(method="GET", path="/events?" + query, extra=auth)[0], 400)
 
     def test_storage_capacity_and_duplicates_at_capacity(self):

@@ -1,5 +1,7 @@
 import base64
 import json
+import math
+import re
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -27,6 +29,7 @@ class Store:
                     body BLOB NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS events_received ON events(received_at);
+                CREATE INDEX IF NOT EXISTS events_page ON events(received_at DESC, id ASC);
                 CREATE TABLE IF NOT EXISTS deliveries (
                     id INTEGER PRIMARY KEY, event_id TEXT NOT NULL,
                     attempted_at REAL NOT NULL, target TEXT NOT NULL,
@@ -74,6 +77,37 @@ class Store:
                 (before, before, limit),
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def page(self, limit=50, cursor=None):
+        if not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        boundary = None
+        if cursor is not None:
+            try:
+                if not isinstance(cursor, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,512}", cursor):
+                    raise ValueError()
+                boundary = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+                if (not isinstance(boundary, list) or len(boundary) != 3 or boundary[0] != 1
+                        or type(boundary[1]) not in (int, float) or not math.isfinite(boundary[1])
+                        or not isinstance(boundary[2], str)
+                        or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", boundary[2])):
+                    raise ValueError()
+            except (ValueError, TypeError, UnicodeError, OverflowError):
+                raise ValueError("invalid event cursor") from None
+        with self.connect() as db:
+            sql = "SELECT id, received_at, length(body) AS bytes FROM events"
+            params = []
+            if boundary is not None:
+                sql += " WHERE received_at < ? OR (received_at = ? AND id > ?)"
+                params = [boundary[1], boundary[1], boundary[2]]
+            rows = db.execute(sql + " ORDER BY received_at DESC, id ASC LIMIT ?", (*params, limit + 1)).fetchall()
+        events = [dict(row) for row in rows[:limit]]
+        next_cursor = None
+        if len(rows) > limit:
+            last = events[-1]
+            value = json.dumps([1, last["received_at"], last["id"]], separators=(",", ":")).encode()
+            next_cursor = base64.urlsafe_b64encode(value).decode().rstrip("=")
+        return {"events": events, "next_cursor": next_cursor}
 
     def record_delivery(self, event_id, target, status=None, error=None):
         with self.connect() as db:
