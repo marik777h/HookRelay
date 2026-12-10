@@ -59,13 +59,22 @@ Integration tests start real loopback servers and cover signature/body/ID bindin
 
 ## Cursor pagination
 
+The local CLI supports navigation without a running HTTP receiver:
+
+```sh
+hookrelay page --limit 20
+hookrelay page --limit 20 --cursor CURSOR_FROM_PREVIOUS_RESPONSE
+```
+
+Each response is a JSON object with `events` and `next_cursor`. Copy a non-null cursor into the next call; stop when it is null. `list` continues to return its original single JSON array. Both commands read local files directly, so filesystem permissions govern access; the HTTP read token is not used. Cursor navigation works across separate processes but does not freeze concurrent changes. Use `export` for a consistent complete snapshot.
+
 `GET /events` returns `events` and `next_cursor`. Pass the opaque `next_cursor` as the `cursor` query parameter to continue; null means the end. Limits remain 1 to 200. Cursors order by receive time descending and ID ascending, including timestamp ties. Invalid, empty, repeated or conflicting pagination parameters return HTTP 400. Legacy `before` remains available but cannot be combined with `cursor`.
 
 Cursor pages are live reads, not a frozen snapshot: newer inserts ahead of the boundary are excluded from later pages, older inserts may appear, and deleted events disappear. Deleting the boundary event does not invalidate its cursor. For a consistent snapshot use export. Cursors are versioned navigation data, not authorization tokens; normal read authentication remains required.
 
 ## Next steps
 
-- Cursor-based navigation in the CLI.
+- Provider-specific sender examples.
 - Provider-specific verification adapters with published fixtures.
 - Optional encrypted storage and an operator UI after a credential/session design.
 
