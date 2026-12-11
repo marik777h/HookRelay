@@ -2,8 +2,6 @@
 
 A local webhook workbench: verify signed JSON deliveries, keep their exact bytes in SQLite, inspect them, and replay selected events to an explicitly chosen endpoint.
 
-This is a new implementation started on December 6, 2026. It is not a restoration of the earlier unavailable HookRelay archive.
-
 ## Intended workflow
 
 1. Run the receiver on loopback.
@@ -78,7 +76,7 @@ Cursor pages are live reads, not a frozen snapshot: newer inserts ahead of the b
 - Provider-specific verification adapters with published fixtures.
 - Optional encrypted storage and an operator UI after a credential/session design.
 
-Authorship and commit timestamps reflect actual work; no historical activity is reconstructed. The HTTP server is deliberately loopback-only. A production deployment requires a separate server, TLS, rate limiting, and operational review.
+The HTTP server is deliberately loopback-only. A production deployment requires a separate server, TLS, rate limiting, and operational review.
 
 ## Exact-byte export
 
