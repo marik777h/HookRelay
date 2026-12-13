@@ -26,7 +26,7 @@ class HeaderTests(unittest.TestCase):
         self.server.server_close()
         self.tmp.cleanup()
 
-    def request(self, duplicate=None, stamp=None, method="POST"):
+    def request(self, duplicate=None, stamp=None, method="POST", send_body=True):
         stamp = str(int(time.time())) if stamp is None else stamp
         body = b"{}"
         headers = [("Content-Type", "application/json"), ("Content-Length", "2"),
@@ -42,7 +42,7 @@ class HeaderTests(unittest.TestCase):
             conn.putrequest(method, "/webhooks" if method == "POST" else "/events")
             for name, value in headers:
                 conn.putheader(name, value)
-            conn.endheaders(body if method == "POST" else None)
+            conn.endheaders(body if method == "POST" and send_body else None)
             response = conn.getresponse()
             return response.status, json.loads(response.read())
         finally:
@@ -51,14 +51,14 @@ class HeaderTests(unittest.TestCase):
     def test_duplicate_security_and_content_headers_are_rejected(self):
         for header in ("X-Event-ID", "X-Webhook-Timestamp", "X-Webhook-Signature", "Content-Type", "Content-Length"):
             with self.subTest(header=header):
-                self.assertEqual(self.request(duplicate=header)[0], 400)
+                self.assertEqual(self.request(duplicate=header, send_body=False)[0], 400)
         self.assertEqual(self.store.list(), [])
         self.assertEqual(self.request()[0], 201)
 
     def test_large_and_noncanonical_timestamps_return_json_error(self):
         for stamp in ("9" * 4000, "1" * 13, "+123", "1_234", "-1"):
             with self.subTest(length=len(stamp)):
-                status, body = self.request(stamp=stamp)
+                status, body = self.request(stamp=stamp, send_body=False)
                 self.assertEqual(status, 401)
                 self.assertIn("timestamp", body["error"])
         self.assertEqual(self.store.list(), [])
