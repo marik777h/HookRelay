@@ -13,6 +13,8 @@ The protocol signs `timestamp + "." + event_id + "." + raw_body` using HMAC-SHA2
 
 ## Scope
 
+Webhook requests require exactly one event ID, timestamp, signature, content type and content length header. Duplicate fields are rejected even when values match. Timestamp values must contain 1–12 ASCII decimal digits; stale/future timestamps are still subject to the normal tolerance check. The read API rejects repeated Authorization headers. These rules avoid ambiguous header interpretation and keep malformed timestamps from terminating a request handler.
+
 Python 3.11+ and SQLite, with no third-party runtime dependencies. The built-in HTTP server is intended for local development behind loopback, not direct Internet exposure. Signatures use HookRelay's own protocol, not a provider-specific GitHub or Stripe signature scheme.
 
 ## Run
