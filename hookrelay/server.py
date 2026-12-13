@@ -56,6 +56,10 @@ def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=104
         def do_POST(self):
             if self.path != "/webhooks":
                 return self.reply(404, {"error": "not found"})
+            if any(len(self.headers.get_all(name, [])) != 1 for name in (
+                "X-Event-ID", "X-Webhook-Timestamp", "X-Webhook-Signature", "Content-Type"
+            )):
+                return self.reply(400, {"error": "a single value is required for each webhook header"})
             if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
                 return self.reply(400, {"error": "a single Content-Length is required"})
             try:
@@ -73,6 +77,8 @@ def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=104
             if not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", event_id):
                 return self.reply(400, {"error": "invalid X-Event-ID"})
             try:
+                if not re.fullmatch(r"[0-9]{1,12}", stamp):
+                    raise ValueError()
                 timestamp = int(stamp)
                 if abs(time.time() - timestamp) > tolerance:
                     raise ValueError()
@@ -100,6 +106,8 @@ def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=104
         def do_GET(self):
             if self.path == "/health":
                 return self.reply(200, {"status": "ok"})
+            if len(self.headers.get_all("Authorization", [])) > 1:
+                return self.reply(400, {"error": "a single Authorization header is required"})
             auth = self.headers.get("Authorization", "")
             if not hmac.compare_digest(auth.encode(), ("Bearer " + token).encode()):
                 return self.reply(401, {"error": "read token required"})
