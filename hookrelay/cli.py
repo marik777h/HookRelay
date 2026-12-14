@@ -28,6 +28,7 @@ def main(argv=None):
     retry = commands.add_parser("replay")
     retry.add_argument("id")
     retry.add_argument("target")
+    retry.add_argument("--timeout", type=float, default=10, help="socket timeout in seconds (0 < timeout <= 300)")
     prune = commands.add_parser("prune")
     prune.add_argument("--older-than-hours", type=float, required=True)
     prune.add_argument("--apply", action="store_true", help="delete; default is dry run")
@@ -58,7 +59,7 @@ def main(argv=None):
                 raise ValueError("event not found")
             print(json.dumps({**event_json(event), "deliveries": store.deliveries(args.id)}, indent=2))
         elif args.command == "replay":
-            status = replay(store, args.id, args.target, os.environ.get("HOOKRELAY_REPLAY_SECRET", ""))
+            status = replay(store, args.id, args.target, os.environ.get("HOOKRELAY_REPLAY_SECRET", ""), timeout=args.timeout)
             print(json.dumps({"status": status}))
             if not 200 <= status < 300:
                 return 1
