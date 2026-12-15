@@ -40,6 +40,8 @@ The read API is `GET /events?limit=50&before=<unix_time>` and `GET /events/<id>`
 
 ## Replay and retention
 
+Replay accepts `--timeout SECONDS` (default 10, finite and greater than zero, maximum 300). The Python `replay(..., timeout=...)` argument has the same bounds. This is a socket-operation timeout, not a deadline for the entire command including database access. Invalid ports, whitespace/control characters in target URLs and invalid timeouts are rejected before opening a connection. Targets must use percent-encoding for spaces. A peer closing the connection without a valid HTTP response is recorded as a generic connection failure; CLI errors do not include destination query strings or protocol details. No transport retry occurs automatically because the receiver may already have processed the event.
+
 ```sh
 export HOOKRELAY_REPLAY_SECRET="$HOOKRELAY_SECRET"
 hookrelay replay demo-1 http://127.0.0.1:8086/webhooks
