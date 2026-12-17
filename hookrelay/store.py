@@ -36,6 +36,7 @@ class Store:
                     status INTEGER, error TEXT,
                     FOREIGN KEY(event_id) REFERENCES events(id) ON DELETE CASCADE
                 );
+                CREATE INDEX IF NOT EXISTS deliveries_event ON deliveries(event_id);
             """)
 
     @contextmanager
@@ -137,13 +138,23 @@ class Store:
                 "SELECT * FROM deliveries WHERE event_id=? ORDER BY id DESC LIMIT 200", (event_id,)
             )]
 
-    def prune(self, before, dry_run=True):
+    def prune(self, before, dry_run=True, *, batch_size=500):
+        if type(batch_size) is not int or not 1 <= batch_size <= 1000:
+            raise ValueError("batch_size must be between 1 and 1000")
+        try:
+            valid_cutoff = type(before) in (int, float) and math.isfinite(before)
+        except OverflowError:
+            valid_cutoff = False
+        if not valid_cutoff:
+            raise ValueError("before must be a finite timestamp")
+        before = float(before)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            count = db.execute("SELECT COUNT(*) FROM events WHERE received_at < ?", (before,)).fetchone()[0]
+            rows = db.execute("SELECT id FROM events WHERE received_at < ? ORDER BY received_at,id LIMIT ?",
+                              (before, batch_size)).fetchall()
             if not dry_run:
-                db.execute("DELETE FROM events WHERE received_at < ?", (before,))
-            return count
+                db.executemany("DELETE FROM events WHERE id=?", ((row["id"],) for row in rows))
+            return len(rows)
 
 
 def event_json(event):
