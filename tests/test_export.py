@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -36,7 +37,7 @@ class ExportTests(unittest.TestCase):
         first = next(snapshot)
         self.addCleanup(snapshot.close)
         self.store.capture("new", b"{}")
-        self.store.prune(float("inf"), dry_run=False)
+        self.store.prune(time.time() + 1, dry_run=False)
         self.assertEqual({r["id"] for r in [first, *snapshot]}, {"a", "b", "c"})
         self.assertEqual(list(self.store.export()), [])
 

@@ -32,6 +32,7 @@ def main(argv=None):
     prune = commands.add_parser("prune")
     prune.add_argument("--older-than-hours", type=float, required=True)
     prune.add_argument("--apply", action="store_true", help="delete; default is dry run")
+    prune.add_argument("--batch-size", type=int, default=500, help="maximum events in one batch (1–1000)")
     args = parser.parse_args(argv)
     try:
         store = Store(args.db, getattr(args, "max_events", 10000))
@@ -66,7 +67,8 @@ def main(argv=None):
         elif args.command == "prune":
             if not math.isfinite(args.older_than_hours) or args.older_than_hours <= 0:
                 raise ValueError("age must be a positive finite number")
-            count = store.prune(time.time() - args.older_than_hours * 3600, dry_run=not args.apply)
+            count = store.prune(time.time() - args.older_than_hours * 3600, dry_run=not args.apply,
+                                batch_size=args.batch_size)
             print(json.dumps({"events": count, "deleted": args.apply}))
     except (ValueError, RuntimeError) as error:
         parser.exit(2, f"error: {error}\n")
