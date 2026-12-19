@@ -1,6 +1,8 @@
 import base64
 import json
 import math
+import os
+from pathlib import Path
 import re
 import sqlite3
 import time
@@ -137,6 +139,30 @@ class Store:
             return [dict(r) for r in db.execute(
                 "SELECT * FROM deliveries WHERE event_id=? ORDER BY id DESC LIMIT 200", (event_id,)
             )]
+
+    def backup(self, destination):
+        """Copy committed SQLite state, including WAL, to a new database file."""
+        target = Path(destination)
+        # Exclusive creation protects existing files, including the source database.
+        descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        identity = os.fstat(descriptor)
+        os.close(descriptor)
+        try:
+            with self.connect() as source:
+                output = sqlite3.connect(target)
+                try:
+                    source.backup(output, pages=128, sleep=0.01)
+                finally:
+                    output.close()
+        except BaseException:
+            # Only remove the partial file created by this invocation.
+            try:
+                current = target.stat()
+                if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
+                    target.unlink()
+            except FileNotFoundError:
+                pass
+            raise
 
     def prune(self, before, dry_run=True, *, batch_size=500):
         if type(batch_size) is not int or not 1 <= batch_size <= 1000:
