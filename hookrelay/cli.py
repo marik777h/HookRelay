@@ -2,6 +2,7 @@ import argparse
 import json
 import math
 import os
+import sqlite3
 import time
 
 from .replay import replay
@@ -23,6 +24,8 @@ def main(argv=None):
     page.add_argument("--limit", type=int, default=50)
     page.add_argument("--cursor", help="next_cursor from a previous page response")
     commands.add_parser("export", help="stream an exact-byte NDJSON snapshot to stdout")
+    backup = commands.add_parser("backup", help="copy events and deliveries into a new SQLite database")
+    backup.add_argument("destination", help="new file path; existing files are never overwritten")
     show = commands.add_parser("show")
     show.add_argument("id")
     retry = commands.add_parser("replay")
@@ -54,6 +57,9 @@ def main(argv=None):
         elif args.command == "export":
             for event in store.export():
                 print(json.dumps(event, allow_nan=False))
+        elif args.command == "backup":
+            store.backup(args.destination)
+            print(json.dumps({"backup": args.destination, "created": True}))
         elif args.command == "show":
             event = store.get(args.id)
             if event is None:
@@ -70,6 +76,6 @@ def main(argv=None):
             count = store.prune(time.time() - args.older_than_hours * 3600, dry_run=not args.apply,
                                 batch_size=args.batch_size)
             print(json.dumps({"events": count, "deleted": args.apply}))
-    except (ValueError, RuntimeError) as error:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
         parser.exit(2, f"error: {error}\n")
     return 0

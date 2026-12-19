@@ -84,6 +84,12 @@ Cursor pages are live reads, not a frozen snapshot: newer inserts ahead of the b
 
 The HTTP server is deliberately loopback-only. A production deployment requires a separate server, TLS, rate limiting, and operational review.
 
+## Database backup
+
+Run `hookrelay backup /path/to/new-backup.db` (or `Store.backup(destination)`) to copy committed events, exact bodies, delivery attempts and schema using SQLite's online backup API. WAL content is included; copying only the live `.db` file with ordinary filesystem tools can omit committed WAL changes. The destination must be a new file in an existing directory: existing files, including the source database, are never overwritten. The CLI reports success only after the backup connection closes. Handled failures remove the newly created partial destination; abrupt process termination can leave an incomplete file. Validate backups before relying on them.
+
+The result is a consistent SQLite database, not an export stream, and can be opened with `hookrelay --db BACKUP.db list`. Later source writes do not update it. Active writers may prolong a backup; there is no hard total-duration deadline. Both source and destination may need SQLite sidecar access. Backup files contain sensitive payloads and destination history: restrict their directory access and handle retention yourself. New files request owner-only permissions on POSIX; Windows permissions follow directory ACLs. This does not encrypt data or back up environment-held signing secrets. Never restore by overwriting a running database.
+
 ## Exact-byte export
 
 Run `hookrelay export > events.ndjson` (or `python -m hookrelay --db PATH export`). Stdout contains only newline-delimited JSON: one object per event with `id`, `received_at` and `body_base64`. Decode `body_base64` to recover the original bytes, including whitespace and UTF-8. Treat the output as sensitive data and restrict file access; nothing is redacted.
