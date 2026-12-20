@@ -3,6 +3,7 @@ import hmac
 import json
 import math
 import re
+import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -50,10 +51,25 @@ def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=104
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if status == 503:
+                self.send_header("Retry-After", "1")
             self.end_headers()
             self.wfile.write(body)
 
         def do_POST(self):
+            self.with_storage_errors(self.handle_post)
+
+        def with_storage_errors(self, operation):
+            try:
+                operation()
+            except sqlite3.Error as error:
+                code = getattr(error, "sqlite_errorcode", 0) or 0
+                if code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    self.reply(503, {"error": "storage busy; retry later"})
+                else:
+                    self.reply(500, {"error": "storage unavailable"})
+
+        def handle_post(self):
             if self.path != "/webhooks":
                 return self.reply(404, {"error": "not found"})
             if any(len(self.headers.get_all(name, [])) != 1 for name in (
@@ -104,6 +120,9 @@ def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=104
             self.reply(201 if created else 200, {"id": event_id, "duplicate": not created})
 
         def do_GET(self):
+            self.with_storage_errors(self.handle_get)
+
+        def handle_get(self):
             if self.path == "/health":
                 return self.reply(200, {"status": "ok"})
             if len(self.headers.get_all("Authorization", [])) > 1:
