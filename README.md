@@ -13,6 +13,8 @@ The protocol signs `timestamp + "." + event_id + "." + raw_body` using HMAC-SHA2
 
 ## Scope
 
+HTTP storage failures return bounded JSON errors: SQLite busy/locked conditions produce `503` with `Retry-After: 1`; other SQLite failures produce `500` without database paths or SQL details. The SQLite writer can still wait up to its configured 10-second busy timeout before that response. Webhook senders should reuse the event ID and exact body when retrying, with a fresh timestamp/signature. A failed response does not prove that a write was not committed. `/health` is process liveness only and does not verify database availability. Python Store methods continue to raise SQLite exceptions directly.
+
 Webhook requests require exactly one event ID, timestamp, signature, content type and content length header. Duplicate fields are rejected even when values match. Timestamp values must contain 1–12 ASCII decimal digits; stale/future timestamps are still subject to the normal tolerance check. The read API rejects repeated Authorization headers. These rules avoid ambiguous header interpretation and keep malformed timestamps from terminating a request handler.
 
 Python 3.11+ and SQLite, with no third-party runtime dependencies. The built-in HTTP server is intended for local development behind loopback, not direct Internet exposure. Signatures use HookRelay's own protocol, not a provider-specific GitHub or Stripe signature scheme.
@@ -36,7 +38,7 @@ hookrelay list
 hookrelay show demo-1
 ```
 
-The read API is `GET /events?limit=50&before=<unix_time>` and `GET /events/<id>`, authenticated with `Authorization: Bearer <HOOKRELAY_READ_TOKEN>`. `GET /health` reveals only readiness. Timestamp pagination excludes rows at the boundary; for exhaustive data extraction use `hookrelay export`. This first version has no browser UI or hosted service.
+The read API is `GET /events?limit=50&before=<unix_time>` and `GET /events/<id>`, authenticated with `Authorization: Bearer <HOOKRELAY_READ_TOKEN>`. `GET /health` reveals only process liveness. Timestamp pagination excludes rows at the boundary; for exhaustive data extraction use `hookrelay export`. This first version has no browser UI or hosted service.
 
 ## Replay and retention
 
