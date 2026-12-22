@@ -165,6 +165,8 @@ class Store:
             raise
 
     def prune(self, before, dry_run=True, *, batch_size=500):
+        if type(dry_run) is not bool:
+            raise ValueError("dry_run must be a boolean")
         if type(batch_size) is not int or not 1 <= batch_size <= 1000:
             raise ValueError("batch_size must be between 1 and 1000")
         try:
