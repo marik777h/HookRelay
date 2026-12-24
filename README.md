@@ -11,6 +11,8 @@ A local webhook workbench: verify signed JSON deliveries, keep their exact bytes
 
 The protocol signs `timestamp + "." + event_id + "." + raw_body` using HMAC-SHA256. Duplicate IDs with identical bytes are acknowledged without storing another event; conflicting content is rejected. The default limits are 1 MiB per event and 10,000 retained events.
 
+Python configuration validates limits before opening storage or binding a receiver socket. `Store(max_events=...)` requires a positive integer; `make_server(max_bytes=...)` requires a positive integer no greater than `sys.maxsize`, the platform read-size limit. Booleans and floating-point values are rejected for both counts. Timestamp `tolerance` accepts a finite ordinary integer or float of at least one second (default 300), excluding booleans. Invalid types, NaN and infinity raise `ValueError` rather than disabling a limit or failing during a request.
+
 ## Scope
 
 HTTP storage failures return bounded JSON errors: SQLite busy/locked conditions produce `503` with `Retry-After: 1`; other SQLite failures produce `500` without database paths or SQL details. The SQLite writer can still wait up to its configured 10-second busy timeout before that response. Webhook senders should reuse the event ID and exact body when retrying, with a fresh timestamp/signature. A failed response does not prove that a write was not committed. `/health` is process liveness only and does not verify database availability. Python Store methods continue to raise SQLite exceptions directly.

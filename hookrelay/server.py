@@ -4,6 +4,7 @@ import json
 import math
 import re
 import sqlite3
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -30,8 +31,14 @@ def strict_json(body):
 def make_server(store, secret, token, host="127.0.0.1", port=8086, max_bytes=1048576, tolerance=300):
     if len(secret) < 16 or len(token) < 16:
         raise ValueError("signing secret and read token must each contain at least 16 characters")
-    if max_bytes < 1 or tolerance < 1:
-        raise ValueError("limits must be positive")
+    if type(max_bytes) is not int or not 1 <= max_bytes <= sys.maxsize:
+        raise ValueError("max_bytes must be a positive integer within the platform read limit")
+    try:
+        valid_tolerance = type(tolerance) in (int, float) and math.isfinite(tolerance) and tolerance >= 1
+    except OverflowError:
+        valid_tolerance = False
+    if not valid_tolerance:
+        raise ValueError("tolerance must be finite and at least one second")
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "HookRelay/0.1"
