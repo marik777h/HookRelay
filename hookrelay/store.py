@@ -19,8 +19,8 @@ class CapacityError(ValueError):
 
 class Store:
     def __init__(self, path, max_events=10000):
-        if max_events < 1:
-            raise ValueError("max_events must be positive")
+        if type(max_events) is not int or max_events < 1:
+            raise ValueError("max_events must be a positive integer")
         self.path = str(path)
         self.max_events = max_events
         with self.connect() as db:
