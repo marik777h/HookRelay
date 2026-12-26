@@ -24,6 +24,7 @@ def main(argv=None):
     page.add_argument("--limit", type=int, default=50)
     page.add_argument("--cursor", help="next_cursor from a previous page response")
     commands.add_parser("export", help="stream an exact-byte NDJSON snapshot to stdout")
+    commands.add_parser("stats", help="summarize retained events and delivery outcomes without payloads")
     backup = commands.add_parser("backup", help="copy events and deliveries into a new SQLite database")
     backup.add_argument("destination", help="new file path; existing files are never overwritten")
     show = commands.add_parser("show")
@@ -54,6 +55,8 @@ def main(argv=None):
             print(json.dumps(store.list(args.limit), indent=2))
         elif args.command == "page":
             print(json.dumps(store.page(args.limit, args.cursor), indent=2, allow_nan=False))
+        elif args.command == "stats":
+            print(json.dumps(store.stats(), indent=2, allow_nan=False))
         elif args.command == "export":
             for event in store.export():
                 print(json.dumps(event, allow_nan=False))
