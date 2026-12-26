@@ -140,6 +140,33 @@ class Store:
                 "SELECT * FROM deliveries WHERE event_id=? ORDER BY id DESC LIMIT 200", (event_id,)
             )]
 
+    def stats(self):
+        """Aggregate retained metadata in one read snapshot without fetching bodies."""
+        with self.connect() as db:
+            row = db.execute("""
+                WITH event_stats AS (
+                    SELECT COUNT(*) AS events, COALESCE(SUM(length(body)), 0) AS body_bytes,
+                        MIN(received_at) AS oldest_received_at, MAX(received_at) AS newest_received_at
+                    FROM events
+                ), delivery_stats AS (
+                    SELECT COUNT(*) AS deliveries,
+                        COUNT(CASE WHEN status BETWEEN 200 AND 299 THEN 1 END) AS http_2xx,
+                        COUNT(CASE WHEN status IS NOT NULL AND (status < 200 OR status > 299)
+                            THEN 1 END) AS http_non_2xx,
+                        COUNT(CASE WHEN status IS NULL AND error IS NOT NULL THEN 1 END) AS transport_errors,
+                        COUNT(CASE WHEN status IS NULL AND error IS NULL THEN 1 END) AS unclassified
+                    FROM deliveries
+                )
+                SELECT * FROM event_stats CROSS JOIN delivery_stats
+            """).fetchone()
+        return {
+            "events": {"count": row["events"], "body_bytes": row["body_bytes"],
+                       "oldest_received_at": row["oldest_received_at"], "newest_received_at": row["newest_received_at"]},
+            "deliveries": {"count": row["deliveries"], "http_2xx": row["http_2xx"],
+                           "http_non_2xx": row["http_non_2xx"], "transport_errors": row["transport_errors"],
+                           "unclassified": row["unclassified"]},
+        }
+
     def backup(self, destination):
         """Copy committed SQLite state, including WAL, to a new database file."""
         target = Path(destination)
